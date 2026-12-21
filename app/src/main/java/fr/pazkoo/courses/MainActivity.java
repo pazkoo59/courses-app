@@ -135,6 +135,7 @@ public class MainActivity extends Activity {
             return true;
         });
         add.addView(input, new LinearLayout.LayoutParams(0, -2, 1f));
+        add.addView(iconButton("🎤", v -> listen()));
         Button addBtn = new Button(this);
         addBtn.setText("Ajouter");
         addBtn.setTextColor(TEXT);
@@ -317,6 +318,38 @@ public class MainActivity extends Activity {
     }
 
     // ------------------------------------------------------------------ actions
+
+    // ---- ajout vocal : « lait, pain et beurre » ajoute trois articles
+
+    private static final int REQ_VOICE = 42;
+
+    private void listen() {
+        android.content.Intent i = new android.content.Intent(
+                android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,
+                android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE, "fr-FR");
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Quels articles ?");
+        try {
+            startActivityForResult(i, REQ_VOICE);
+        } catch (Exception e) {
+            status.setText("Reconnaissance vocale indisponible sur ce téléphone.");
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int req, int res, android.content.Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req != REQ_VOICE || res != RESULT_OK || data == null) return;
+        ArrayList<String> r = data.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS);
+        if (r == null || r.isEmpty()) return;
+        for (String part : r.get(0).split(",|\\bet\\b|\\bplus\\b")) {
+            String t = part.trim();
+            if (t.isEmpty()) continue;
+            // « 2 baguettes » : on garde tel quel, majuscule en tête
+            addText(Character.toUpperCase(t.charAt(0)) + t.substring(1));
+        }
+    }
 
     // ---- habitudes : chaque article ajouté est mémorisé (avec son nombre d'ajouts)
 
