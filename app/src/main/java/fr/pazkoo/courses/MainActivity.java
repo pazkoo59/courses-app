@@ -112,6 +112,7 @@ public class MainActivity extends Activity {
         title.setTextSize(24);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         head.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        head.addView(iconButton("💡", v -> showHabits()));
         head.addView(iconButton("↻", v -> refresh()));
         head.addView(iconButton("⚙", v -> showSettings()));
         root.addView(head);
@@ -467,7 +468,115 @@ public class MainActivity extends Activity {
         }
     }
 
+    // ---- statistiques : date de chaque ajout, pour proposer ce qu'il est temps de racheter
+
+    private static final long DAY = 24L * 3600 * 1000;
+
+    private static String habitKey(String summary) {
+        return plain(summary.replaceAll("\\(.*?\\)", "")).trim().replaceAll("\\s+", " ");
+    }
+
+    private static String habitName(String summary) {
+        String n = summary.replaceAll("\\(.*?\\)", "").trim();
+        return n.isEmpty() ? summary : n;
+    }
+
+    private JSONObject habits() {
+        try {
+            return new JSONObject(prefs.getString("habits", "{}"));
+        } catch (Exception e) {
+            return new JSONObject();
+        }
+    }
+
+    /** Mémorise un ajout (date et heure) ; un même article ajouté deux fois en moins d'une heure compte une fois. */
+    private void recordAdd(String summary, long when) {
+        String key = habitKey(summary);
+        if (key.isEmpty()) return;
+        JSONObject h = habits();
+        try {
+            JSONObject e = h.optJSONObject(key);
+            if (e == null) {
+                e = new JSONObject();
+                e.put("n", habitName(summary));
+                e.put("t", new JSONArray());
+            }
+            JSONArray t = e.getJSONArray("t");
+            long last = t.length() > 0 ? t.getLong(t.length() - 1) : 0;
+            if (when - last < 3600L * 1000) return;
+            t.put(when);
+            while (t.length() > 30) t.remove(0);
+            e.put("n", habitName(summary));
+            h.put(key, e);
+            prefs.edit().putString("habits", h.toString()).apply();
+        } catch (Exception ignored) {
+        }
+    }
+
+    private void showHabits() {
+        final long now = System.currentTimeMillis();
+        JSONObject h = habits();
+        final List<String> names = new ArrayList<>();
+        final List<Double> score = new ArrayList<>();
+        final List<String> info = new ArrayList<>();
+        java.util.Iterator<String> keys = h.keys();
+        while (keys.hasNext()) {
+            String key = keys.next();
+            JSONObject e = h.optJSONObject(key);
+            if (e == null) continue;
+            JSONArray t = e.optJSONArray("t");
+            if (t == null || t.length() < 2) continue;
+            long first = t.optLong(0);
+            long last = t.optLong(t.length() - 1);
+            double avg = Math.max(1.0, (double) (last - first) / (t.length() - 1) / DAY);
+            double since = (double) (now - last) / DAY;
+            if (since < 0.75 * avg) continue;
+            boolean already = false;
+            for (Item it : items) {
+                if (!it.done && habitKey(it.summary).equals(key)) already = true;
+            }
+            if (already) continue;
+            names.add(e.optString("n", key));
+            score.add(since / avg);
+            info.add("tous les " + Math.round(avg) + " j · dernier ajout il y a " + Math.round(since) + " j");
+        }
+        List<Integer> order = new ArrayList<>();
+        for (int i = 0; i < names.size(); i++) order.add(i);
+        java.util.Collections.sort(order, (a, b) -> Double.compare(score.get(b), score.get(a)));
+
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(16), dp(8), dp(16), 0);
+        final List<CheckBox> boxes = new ArrayList<>();
+        final List<String> chosen = new ArrayList<>();
+        for (int i = 0; i < order.size() && i < 20; i++) {
+            int idx = order.get(i);
+            CheckBox cb = new CheckBox(this);
+            cb.setText(names.get(idx) + "\n" + info.get(idx));
+            cb.setChecked(true);
+            box.addView(cb);
+            boxes.add(cb);
+            chosen.add(names.get(idx));
+        }
+        AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("Il est peut-être temps de racheter");
+        if (boxes.isEmpty()) {
+            b.setMessage("Pas encore assez d'historique : l'appli note la date de chaque ajout et "
+                    + "proposera ici les articles que tu rachètes régulièrement, dès qu'ils reviennent à échéance.")
+                    .setPositiveButton("OK", null);
+        } else {
+            ScrollView sv = new ScrollView(this);
+            sv.addView(box);
+            b.setView(sv).setPositiveButton("Ajouter la sélection", (d, w) -> {
+                for (int i = 0; i < boxes.size(); i++) {
+                    if (boxes.get(i).isChecked()) addText(chosen.get(i));
+                }
+            }).setNegativeButton("Fermer", null);
+        }
+        b.show();
+    }
+
     private void learn(String text) {
+        recordAdd(text, System.currentTimeMillis());
         JSONObject h = history();
         try {
             h.put(text, h.optInt(text, 0) + 1);
@@ -592,6 +701,12 @@ public class MainActivity extends Activity {
                     it.summary = o.optString("summary");
                     it.done = "completed".equals(o.optString("status"));
                     items.add(it);
+                }
+                // Articles ajoutés ailleurs (Alexa, Home Assistant) : on note la 1re fois qu'on les voit
+                for (Item it : items) {
+                    if (!it.done && !habits().has(habitKey(it.summary))) {
+                        recordAdd(it.summary, System.currentTimeMillis());
+                    }
                 }
                 JSONObject h = history();
                 boolean changed = false;
