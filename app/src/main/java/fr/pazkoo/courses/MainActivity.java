@@ -67,6 +67,9 @@ public class MainActivity extends Activity {
     private EditText input;
     private TextView status;
     private Button clearBtn;
+    private static final String[] SORTS = {"Par rayon", "Récents d'abord", "Anciens d'abord", "A → Z"};
+    private int sortMode;
+    private TextView sortBtn;
     private HorizontalScrollView sugScroll;
     private LinearLayout sugBox;
 
@@ -116,8 +119,24 @@ public class MainActivity extends Activity {
         status = new TextView(this);
         status.setTextColor(MUTED);
         status.setTextSize(13);
-        status.setPadding(0, dp(4), 0, dp(8));
-        root.addView(status);
+        LinearLayout statusRow = new LinearLayout(this);
+        statusRow.setOrientation(LinearLayout.HORIZONTAL);
+        statusRow.setGravity(Gravity.CENTER_VERTICAL);
+        statusRow.setPadding(0, dp(4), 0, dp(8));
+        statusRow.addView(status, new LinearLayout.LayoutParams(0, -2, 1f));
+        sortMode = prefs.getInt("sort", 0);
+        sortBtn = new TextView(this);
+        sortBtn.setTextColor(LIGHT);
+        sortBtn.setTextSize(14);
+        sortBtn.setBackgroundColor(CARD);
+        sortBtn.setPadding(dp(12), dp(8), dp(12), dp(8));
+        sortBtn.setOnClickListener(v -> {
+            sortMode = (sortMode + 1) % SORTS.length;
+            prefs.edit().putInt("sort", sortMode).apply();
+            render();
+        });
+        statusRow.addView(sortBtn);
+        root.addView(statusRow);
 
         // Saisie
         LinearLayout add = new LinearLayout(this);
@@ -234,13 +253,8 @@ public class MainActivity extends Activity {
             if (it.done) done++;
             else open++;
         }
-        // Articles à prendre d'abord, puis les cochés
-        for (int pass = 0; pass < 2; pass++) {
-            for (final Item it : items) {
-                if (it.done != (pass == 1)) continue;
-                listBox.addView(row(it));
-            }
-        }
+        sortBtn.setText("Tri : " + SORTS[sortMode] + " ▾");
+        renderSorted();
         if (items.isEmpty()) {
             TextView empty = new TextView(this);
             empty.setText("La liste est vide.");
@@ -251,6 +265,98 @@ public class MainActivity extends Activity {
         }
         status.setText(open + " à prendre" + (done > 0 ? " · " + done + " coché" + (done > 1 ? "s" : "") : ""));
         clearBtn.setVisibility(done > 0 ? View.VISIBLE : View.GONE);
+    }
+
+    // ---- tri : rayon (viande, épicerie…), ordre d'ajout (l'ordre de la liste Home Assistant), A-Z
+
+    private static final String[] CATS = {"Viande et poisson", "Fruits et légumes", "Crèmerie et œufs",
+            "Boulangerie", "Épicerie", "Boissons", "Maison et hygiène", "Autres"};
+
+    // Chaque rayon : mots-clés (un mot entier, avec s/x final accepté ; « * » = début de mot).
+    // L'ordre des tests compte : « sauce tomate » doit tomber en épicerie avant « tomate ».
+    private static final int[] CAT_ORDER = {6, 4, 5, 2, 3, 0, 1};
+    private static final String[][] KEYS = {
+            {"pintade", "poulet", "jambon", "chorizo", "saucisse*", "steak", "boeuf", "porc", "veau", "agneau",
+                    "dinde", "canard", "lardon*", "bacon", "poisson", "saumon", "thon", "crevette", "cabillaud",
+                    "merguez", "viande", "roti", "cote*", "escalope", "magret", "saint-jacques", "jacques", "coquille*"},
+            {"pomme", "banane", "oignon", "ail", "echalote", "salade", "tomate", "champignon*", "morille*",
+                    "carotte", "courgette", "citron", "orange", "raisin", "basilic", "persil", "poire", "fraise",
+                    "poireau", "chou*", "haricot*", "aubergine", "poivron", "concombre", "avocat", "laitue",
+                    "ciboulette", "legume*", "fruit*", "kiwi", "mandarine", "clementine", "ananas", "mangue"},
+            {"lait", "creme", "beurre", "fromage", "gruyere", "comte", "emmental", "parmesan", "mozzarella",
+                    "yaourt*", "oeuf", "margarine", "mascarpone", "chevre", "camembert", "raclette", "fromage*"},
+            {"pain", "baguette", "brioche", "croissant*", "biscotte*", "tartine*"},
+            {"riz", "tagliatelle*", "pate", "pates", "spaghetti", "sucre", "farine", "huile", "sauce", "ketchup",
+                    "mayonnaise", "moutarde", "nutella", "cafe", "the", "curry", "sel", "poivre", "conserve*",
+                    "chocolat", "confiture", "fond", "vinaigre", "cereale*", "biscuit*", "gateau*", "epice*",
+                    "lentille*", "semoule", "chips", "bonbon*", "miel", "levure", "bouillon", "puree"},
+            {"eau", "vin", "biere", "jus", "soda", "cristaline", "porto", "whisky", "rhum", "champagne",
+                    "cidre", "limonade", "coca", "sirop", "perrier", "evian", "badoit", "cola", "alcool"},
+            {"sopalin", "papier*", "sac", "lessive", "produit*", "eponge*", "savon", "dentifrice", "shampoing",
+                    "shampooing", "mouchoir*", "essuie-tout", "javel", "nettoyant", "deodorant", "adoucissant",
+                    "pile*", "ampoule*", "gel", "coton*", "rasoir*"}
+    };
+
+    private static String plain(String s) {
+        String n = java.text.Normalizer.normalize(s.toLowerCase(), java.text.Normalizer.Form.NFD);
+        return n.replaceAll("\\p{M}", "").replace("œ", "oe");
+    }
+
+    private int category(String summary) {
+        String[] words = plain(summary).split("[^a-z-]+");
+        for (int k : CAT_ORDER) {
+            for (String kw : KEYS[k]) {
+                boolean prefix = kw.endsWith("*");
+                String base = prefix ? kw.substring(0, kw.length() - 1) : kw;
+                for (String w : words) {
+                    if (w.isEmpty()) continue;
+                    if (prefix ? w.startsWith(base) : (w.equals(base) || w.equals(base + "s") || w.equals(base + "x"))) {
+                        return k;
+                    }
+                }
+            }
+        }
+        return 7;
+    }
+
+    private TextView header(String label) {
+        TextView h = new TextView(this);
+        h.setText(label);
+        h.setTextColor(LIGHT);
+        h.setTextSize(14);
+        h.setTypeface(Typeface.DEFAULT_BOLD);
+        h.setPadding(dp(4), dp(14), 0, dp(2));
+        return h;
+    }
+
+    private void renderSorted() {
+        List<Item> open = new ArrayList<>();
+        List<Item> done = new ArrayList<>();
+        for (Item it : items) (it.done ? done : open).add(it);
+
+        if (sortMode == 0) {
+            // Par rayon : A→Z dans chaque rayon
+            List<List<Item>> groups = new ArrayList<>();
+            for (int i = 0; i < CATS.length; i++) groups.add(new ArrayList<>());
+            for (Item it : open) groups.get(category(it.summary)).add(it);
+            for (int i = 0; i < CATS.length; i++) {
+                List<Item> g = groups.get(i);
+                if (g.isEmpty()) continue;
+                java.util.Collections.sort(g, (a, b) -> plain(a.summary).compareTo(plain(b.summary)));
+                listBox.addView(header(CATS[i] + " (" + g.size() + ")"));
+                for (Item it : g) listBox.addView(row(it));
+            }
+        } else {
+            if (sortMode == 1) java.util.Collections.reverse(open);
+            if (sortMode == 3) {
+                java.util.Collections.sort(open, (a, b) -> plain(a.summary).compareTo(plain(b.summary)));
+            }
+            for (Item it : open) listBox.addView(row(it));
+        }
+        if (!done.isEmpty()) {
+            listBox.addView(header("Cochés (" + done.size() + ")"));
+            for (Item it : done) listBox.addView(row(it));
+        }
     }
 
     private View row(final Item it) {
