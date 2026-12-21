@@ -605,7 +605,7 @@ public class MainActivity extends Activity {
         }
     }
 
-    /** Mémorise un ajout (date et heure) ; un même article ajouté deux fois en moins d'une heure compte une fois. */
+    /** Mémorise un achat (date et heure) ; un même article coché deux fois en moins d'une heure compte une fois. */
     private void recordAdd(String summary, long when) {
         String key = habitKey(summary);
         if (key.isEmpty()) return;
@@ -654,7 +654,7 @@ public class MainActivity extends Activity {
             if (already) continue;
             names.add(e.optString("n", key));
             score.add(since / avg);
-            info.add("tous les " + Math.round(avg) + " j · dernier ajout il y a " + Math.round(since) + " j");
+            info.add("tous les " + Math.round(avg) + " j · dernier achat il y a " + Math.round(since) + " j");
         }
         List<Integer> order = new ArrayList<>();
         for (int i = 0; i < names.size(); i++) order.add(i);
@@ -676,7 +676,7 @@ public class MainActivity extends Activity {
         }
         AlertDialog.Builder b = new AlertDialog.Builder(this).setTitle("Il est peut-être temps de racheter");
         if (boxes.isEmpty()) {
-            b.setMessage("Pas encore assez d'historique : l'appli note la date de chaque ajout et "
+            b.setMessage("Pas encore assez d'historique : l'appli note la date de chaque achat (quand tu coches un article) et "
                     + "proposera ici les articles que tu rachètes régulièrement, dès qu'ils reviennent à échéance.")
                     .setPositiveButton("OK", null);
         } else {
@@ -692,7 +692,6 @@ public class MainActivity extends Activity {
     }
 
     private void learn(String text) {
-        recordAdd(text, System.currentTimeMillis());
         JSONObject h = history();
         try {
             h.put(text, h.optInt(text, 0) + 1);
@@ -807,6 +806,8 @@ public class MainActivity extends Activity {
 
     private void toggle(Item it, boolean checked) {
         it.done = checked;
+        // Cocher = acheté : c'est la date de l'achat qui alimente les statistiques (la croix ✕ n'en laisse aucune)
+        if (checked) recordAdd(it.summary, System.currentTimeMillis());
         render();
         JSONObject body = new JSONObject();
         try {
@@ -858,12 +859,6 @@ public class MainActivity extends Activity {
                     it.summary = o.optString("summary");
                     it.done = "completed".equals(o.optString("status"));
                     items.add(it);
-                }
-                // Articles ajoutés ailleurs (Alexa, Home Assistant) : on note la 1re fois qu'on les voit
-                for (Item it : items) {
-                    if (!it.done && !habits().has(habitKey(it.summary))) {
-                        recordAdd(it.summary, System.currentTimeMillis());
-                    }
                 }
                 JSONObject h = history();
                 boolean changed = false;
