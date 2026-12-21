@@ -43,12 +43,12 @@ import okhttp3.Response;
 public class MainActivity extends Activity {
 
     private static final MediaType JSON = MediaType.parse("application/json; charset=utf-8");
-    private static final int BG = Color.parseColor("#101815");
-    private static final int CARD = Color.parseColor("#1A2622");
-    private static final int GREEN = Color.parseColor("#2E5E4E");
-    private static final int LIGHT = Color.parseColor("#8FB8AF");
-    private static final int TEXT = Color.parseColor("#F2F5F3");
-    private static final int MUTED = Color.parseColor("#7C8C86");
+    private static final int BG = Color.parseColor("#0E1320");
+    private static final int CARD = Color.parseColor("#1A2338");
+    private static final int GREEN = Color.parseColor("#2F4A8A");
+    private static final int LIGHT = Color.parseColor("#8FA3D0");
+    private static final int TEXT = Color.parseColor("#E8ECF4");
+    private static final int MUTED = Color.parseColor("#7F8AA6");
     private static final int RED = Color.parseColor("#E5636E");
 
     private static class Item {
@@ -186,7 +186,32 @@ public class MainActivity extends Activity {
         clearBtn.setOnClickListener(v -> clearDone());
         root.addView(clearBtn);
 
+        // Android 15 dessine sous les barres système : on laisse la place en haut et en bas
+        final int pl = root.getPaddingLeft();
+        final int pt = root.getPaddingTop();
+        final int pr = root.getPaddingRight();
+        final int pb = root.getPaddingBottom();
+        root.setOnApplyWindowInsetsListener((v, ins) -> {
+            int l, t, r, b;
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.graphics.Insets i = ins.getInsets(
+                        android.view.WindowInsets.Type.systemBars() | android.view.WindowInsets.Type.ime());
+                l = i.left;
+                t = i.top;
+                r = i.right;
+                b = i.bottom;
+            } else {
+                l = ins.getSystemWindowInsetLeft();
+                t = ins.getSystemWindowInsetTop();
+                r = ins.getSystemWindowInsetRight();
+                b = ins.getSystemWindowInsetBottom();
+            }
+            v.setPadding(pl + l, pt + t, pr + r, pb + b);
+            return ins;
+        });
+
         setContentView(root);
+        root.requestApplyInsets();
     }
 
     private TextView iconButton(String label, View.OnClickListener l) {
