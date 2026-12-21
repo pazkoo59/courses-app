@@ -1,0 +1,64 @@
+name: Compiler l'APK Courses
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "17"
+
+      - name: Clé de signature
+        env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: |
+          if [ -n "$KEYSTORE_B64" ]; then
+            printf '%s' "$KEYSTORE_B64" | tr -d ' \r\n\t"' | base64 -d > app/release.jks
+            echo "Clé fixe (secret KEYSTORE_B64)"
+          else
+            keytool -genkeypair -keystore app/release.jks -storepass "${SIGNING_PASSWORD:-courses}" \
+              -keypass "${SIGNING_PASSWORD:-courses}" -alias courses -keyalg RSA -keysize 2048 \
+              -validity 9000 -dname "CN=Courses"
+            echo "::warning::Pas de secret KEYSTORE_B64 : clé générée pour cette compilation (voir README)."
+          fi
+
+      # Le SDK Android est déjà installé sur les machines ubuntu de GitHub ($ANDROID_HOME).
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.11.1"
+
+      - name: Compiler
+        env:
+          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
+        run: gradle --no-daemon assembleRelease
+
+      - name: Renommer l'APK
+        run: cp app/build/outputs/apk/release/app-release.apk Courses.apk
+
+      - name: Garder l'APK (onglet Actions)
+        uses: actions/upload-artifact@v4
+        with:
+          name: Courses-apk
+          path: Courses.apk
+
+      - name: Publier la version « latest »
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release delete latest --yes --cleanup-tag || true
+          gh release create latest Courses.apk \
+            --title "Télécommande v1.0.${{ github.run_number }}" \
+            --notes-file RELEASE_NOTES.md \
+            --latest

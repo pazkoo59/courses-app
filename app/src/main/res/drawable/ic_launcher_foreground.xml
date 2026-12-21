@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Liste à cocher stylisée : dessin original. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path android:fillColor="#F2F5F3" android:pathData="M32,26 L76,26 C78.2,26 80,27.8 80,30 L80,78 C80,80.2 78.2,82 76,82 L32,82 C29.8,82 28,80.2 28,78 L28,30 C28,27.8 29.8,26 32,26 Z" />
+    <path android:fillColor="#2E5E4E" android:pathData="M36,38 L42,38 L42,44 L36,44 Z M36,50 L42,50 L42,56 L36,56 Z M36,62 L42,62 L42,68 L36,68 Z" />
+    <path android:fillColor="#8FB8AF" android:pathData="M47,39 L72,39 L72,43 L47,43 Z M47,51 L72,51 L72,55 L47,55 Z M47,63 L66,63 L66,67 L47,67 Z" />
+</vector>
