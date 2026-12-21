@@ -349,7 +349,7 @@ public class MainActivity extends Activity {
             {"riz", "tagliatelle*", "pate", "pates", "spaghetti", "sucre", "farine", "huile", "sauce", "ketchup",
                     "mayonnaise", "moutarde", "nutella", "cafe", "the", "curry", "sel", "poivre", "conserve*",
                     "chocolat", "confiture", "fond", "vinaigre", "cereale*", "biscuit*", "gateau*", "epice*",
-                    "lentille*", "semoule", "chips", "bonbon*", "miel", "levure", "bouillon", "puree"},
+                    "lentille*", "pois", "macedoine", "mais", "cornichon*", "flageolet*", "semoule", "chips", "bonbon*", "miel", "levure", "bouillon", "puree"},
             {"eau", "vin", "biere", "jus", "soda", "cristaline", "porto", "whisky", "rhum", "champagne",
                     "cidre", "limonade", "coca", "sirop", "perrier", "evian", "badoit", "cola", "alcool"},
             {"sopalin", "papier*", "sac", "lessive", "produit*", "eponge*", "savon", "dentifrice", "shampoing",
