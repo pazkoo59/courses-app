@@ -88,6 +88,65 @@ public class MainActivity extends Activity {
         } else {
             refresh();
         }
+        checkUpdate();
+    }
+
+    // ---- mise à jour de l'appli : compare avec la dernière release GitHub
+
+    private static final String REPO = "pazkoo59/courses-app";
+    private boolean updateAsked;
+
+    private int buildOf(String v) {
+        try {
+            return Integer.parseInt(v.substring(v.lastIndexOf('.') + 1).replaceAll("[^0-9]", ""));
+        } catch (Exception e) {
+            return 0;
+        }
+    }
+
+    private void checkUpdate() {
+        if (updateAsked) return;
+        Request req = new Request.Builder()
+                .url("https://api.github.com/repos/" + REPO + "/releases/tags/latest").build();
+        http.newCall(req).enqueue(new Callback() {
+            @Override public void onFailure(Call call, IOException e) { }
+            @Override public void onResponse(Call call, Response r) throws IOException {
+                try {
+                    JSONObject j = new JSONObject(r.body().string());
+                    final String latest = j.optString("name", "");
+                    String mine = getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+                    if (buildOf(latest) <= buildOf(mine)) return;
+                    runOnUiThread(() -> askUpdate(latest));
+                } catch (Exception ignored) {
+                }
+            }
+        });
+    }
+
+    private void askUpdate(String latest) {
+        if (updateAsked || isFinishing()) return;
+        updateAsked = true;
+        new AlertDialog.Builder(this)
+                .setTitle("Nouvelle version disponible")
+                .setMessage(latest + "\n\nL'APK se télécharge ; touche ensuite la notification de téléchargement pour l'installer. Tes réglages sont conservés.")
+                .setPositiveButton("Mettre à jour", (d, w) -> {
+                    try {
+                        android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
+                        android.app.DownloadManager.Request q = new android.app.DownloadManager.Request(
+                                android.net.Uri.parse("https://github.com/" + REPO + "/releases/download/latest/Courses.apk"));
+                        q.setTitle("Courses – mise à jour");
+                        q.setMimeType("application/vnd.android.package-archive");
+                        q.setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
+                        q.setDestinationInExternalFilesDir(this, null, "Courses.apk");
+                        dm.enqueue(q);
+                        status.setText("Téléchargement de la mise à jour…");
+                    } catch (Exception e) {
+                        startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
+                                android.net.Uri.parse("https://github.com/" + REPO + "/releases/latest")));
+                    }
+                })
+                .setNegativeButton("Plus tard", null)
+                .show();
     }
 
     // ------------------------------------------------------------------ interface
