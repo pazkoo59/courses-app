@@ -128,7 +128,7 @@ public class MainActivity extends Activity {
         updateAsked = true;
         new AlertDialog.Builder(this)
                 .setTitle("Nouvelle version disponible")
-                .setMessage(latest + "\n\nL'APK se télécharge ; touche ensuite la notification de téléchargement pour l'installer. Tes réglages sont conservés.")
+                .setMessage(latest + "\n\nL'APK se télécharge, puis l'installation se lance toute seule : confirme-la. Tes réglages sont conservés.")
                 .setPositiveButton("Mettre à jour", (d, w) -> {
                     try {
                         android.app.DownloadManager dm = (android.app.DownloadManager) getSystemService(Context.DOWNLOAD_SERVICE);
@@ -138,8 +138,34 @@ public class MainActivity extends Activity {
                         q.setMimeType("application/vnd.android.package-archive");
                         q.setNotificationVisibility(android.app.DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED);
                         q.setDestinationInExternalFilesDir(this, null, "Courses.apk");
-                        dm.enqueue(q);
+                        final long id = dm.enqueue(q);
                         status.setText("Téléchargement de la mise à jour…");
+                        android.content.BroadcastReceiver done = new android.content.BroadcastReceiver() {
+                            @Override public void onReceive(Context c, android.content.Intent i) {
+                                if (i.getLongExtra(android.app.DownloadManager.EXTRA_DOWNLOAD_ID, -1) != id) return;
+                                try {
+                                    unregisterReceiver(this);
+                                } catch (Exception ignored) {
+                                }
+                                android.net.Uri apk = dm.getUriForDownloadedFile(id);
+                                if (apk == null) {
+                                    status.setText("Téléchargement échoué");
+                                    return;
+                                }
+                                android.content.Intent inst = new android.content.Intent(android.content.Intent.ACTION_VIEW);
+                                inst.setDataAndType(apk, "application/vnd.android.package-archive");
+                                inst.addFlags(android.content.Intent.FLAG_GRANT_READ_URI_PERMISSION
+                                        | android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                                startActivity(inst);
+                            }
+                        };
+                        android.content.IntentFilter f = new android.content.IntentFilter(
+                                android.app.DownloadManager.ACTION_DOWNLOAD_COMPLETE);
+                        if (android.os.Build.VERSION.SDK_INT >= 33) {
+                            registerReceiver(done, f, Context.RECEIVER_EXPORTED);
+                        } else {
+                            registerReceiver(done, f);
+                        }
                     } catch (Exception e) {
                         startActivity(new android.content.Intent(android.content.Intent.ACTION_VIEW,
                                 android.net.Uri.parse("https://github.com/" + REPO + "/releases/latest")));
