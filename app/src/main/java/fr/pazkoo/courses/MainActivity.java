@@ -171,6 +171,7 @@ public class MainActivity extends Activity {
         title.setTextSize(24);
         title.setTypeface(Typeface.DEFAULT_BOLD);
         head.addView(title, new LinearLayout.LayoutParams(0, -2, 1f));
+        head.addView(iconButton("📤", v -> exportList()));
         head.addView(iconButton("💡", v -> showHabits()));
         head.addView(iconButton("↻", v -> refresh()));
         head.addView(iconButton("⚙", v -> showSettings()));
@@ -387,6 +388,36 @@ public class MainActivity extends Activity {
         h.setTypeface(Typeface.DEFAULT_BOLD);
         h.setPadding(dp(4), dp(14), 0, dp(2));
         return h;
+    }
+
+    /** Texte de la liste (articles à prendre), groupé par rayon, pour le partage. */
+    private String listText() {
+        StringBuilder sb = new StringBuilder("Liste de courses\n");
+        List<List<Item>> groups = new ArrayList<>();
+        for (int i = 0; i < CATS.length; i++) groups.add(new ArrayList<>());
+        int n = 0;
+        for (Item it : items) {
+            if (it.done) continue;
+            groups.get(category(it.summary)).add(it);
+            n++;
+        }
+        if (n == 0) return sb.append("(vide)").toString();
+        for (int i = 0; i < CATS.length; i++) {
+            List<Item> g = groups.get(i);
+            if (g.isEmpty()) continue;
+            java.util.Collections.sort(g, (a, b) -> plain(a.summary).compareTo(plain(b.summary)));
+            sb.append("\n").append(CATS[i]).append("\n");
+            for (Item it : g) sb.append("☐ ").append(it.summary).append("\n");
+        }
+        return sb.toString().trim();
+    }
+
+    private void exportList() {
+        android.content.Intent send = new android.content.Intent(android.content.Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(android.content.Intent.EXTRA_SUBJECT, "Liste de courses");
+        send.putExtra(android.content.Intent.EXTRA_TEXT, listText());
+        startActivity(android.content.Intent.createChooser(send, "Partager la liste"));
     }
 
     private void renderSorted() {
@@ -692,7 +723,48 @@ public class MainActivity extends Activity {
         addText(input.getText().toString().trim());
     }
 
-    private void addText(final String text) {
+    // ---- correction automatique des accents et de l'orthographe courante
+
+    private static final String[][] FIX = {
+            {"cafe", "café"}, {"oeuf", "œuf"}, {"boeuf", "bœuf"}, {"coeur", "cœur"}, {"creme", "crème"},
+            {"echalote", "échalote"}, {"gruyere", "gruyère"}, {"fraiche", "fraîche"}, {"epaisse", "épaisse"},
+            {"legume", "légume"}, {"the", "thé"}, {"biere", "bière"}, {"pates", "pâtes"}, {"cereale", "céréale"},
+            {"rape", "râpé"}, {"rapee", "râpée"}, {"hygienique", "hygiénique"}, {"macedoine", "macédoine"},
+            {"clementine", "clémentine"}, {"mais", "maïs"}, {"epice", "épice"}, {"eponge", "éponge"},
+            {"deodorant", "déodorant"}, {"gateau", "gâteau"}, {"puree", "purée"}, {"specialite", "spécialité"},
+            {"poiree", "poirée"}, {"edulcorant", "édulcorant"}, {"entrecote", "entrecôte"}, {"cote", "côte"},
+            {"tomate pelee", "tomate pelée"}, {"pelee", "pelée"}, {"ecrase", "écrasé"}, {"emince", "émincé"},
+            {"fume", "fumé"}, {"fumee", "fumée"}, {"sucre", "sucre"}, {"cafeine", "caféine"},
+            {"yaourt", "yaourt"}, {"pomme de terre", "pomme de terre"}, {"fenouil", "fenouil"}
+    };
+
+    private static String fixWord(String w) {
+        String lower = w.toLowerCase();
+        String fixed = null;
+        for (String[] f : FIX) {
+            if (f[0].equals(lower)) fixed = f[1];
+        }
+        if (fixed == null && lower.length() > 3 && (lower.endsWith("s") || lower.endsWith("x"))) {
+            String base = lower.substring(0, lower.length() - 1);
+            for (String[] f : FIX) {
+                if (f[0].equals(base)) fixed = f[1] + lower.charAt(lower.length() - 1);
+            }
+        }
+        if (fixed == null) return w;
+        if (Character.isUpperCase(w.charAt(0))) fixed = fixed.substring(0, 1).toUpperCase() + fixed.substring(1);
+        return fixed;
+    }
+
+    static String fixSpelling(String text) {
+        java.util.regex.Matcher m = java.util.regex.Pattern.compile("\\p{L}+").matcher(text);
+        StringBuffer sb = new StringBuffer();
+        while (m.find()) m.appendReplacement(sb, java.util.regex.Matcher.quoteReplacement(fixWord(m.group())));
+        m.appendTail(sb);
+        return sb.toString();
+    }
+
+    private void addText(String raw) {
+        final String text = fixSpelling(raw.trim());
         if (text.isEmpty()) return;
         learn(text);
         input.setText("");
